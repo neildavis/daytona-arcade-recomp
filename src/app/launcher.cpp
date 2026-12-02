@@ -63,7 +63,7 @@ void apply_fullscreen_mode(SDL_Window *window, const std::string &key) {
         SDL_SetWindowFullscreenMode(window, nullptr); // borderless, at the desktop's mode
 }
 
-Launcher::Launcher(Config &cfg, SDL_Window *window) : cfg_(cfg), window_(window) {
+Launcher::Launcher(Config &cfg, SDL_Window *window, bool kmsdrm) : cfg_(cfg), window_(window), kmsdrm_(kmsdrm) {
     std::snprintf(link_next_buf_, sizeof link_next_buf_, "%s", cfg_.link_next.c_str());
 #ifdef SDL_PLATFORM_ANDROID
     // Older mobile builds saved the picker result (content://...) directly.
@@ -353,15 +353,17 @@ Launcher::Result Launcher::draw(bool game_running, const Devices &devices) {
             }
             ImGui::TextDisabled("Software draws the 3D on the CPU, as the arcade board. Hardware uses the GPU:\n"
                                 "in development, close to but not yet pixel-exact.");
-            if (ImGui::Checkbox("Fullscreen", &cfg_.fullscreen)) {
-                SDL_SetWindowFullscreen(window_, cfg_.fullscreen);
-                cfg_.save();
-            }
-            ImGui::SameLine();
-            if (ImGui::Checkbox("Hide mouse cursor in game", &cfg_.hide_cursor)) cfg_.save();
-            ImGui::SetItemTooltip("No mouse cursor while the game plays. It shows again whenever this\n"
-                                  "launcher opens (Esc), and hides again on Resume.");
-            {   // exclusive fullscreen: the display's own modes, a custom 57.52 Hz one among them
+            if (!kmsdrm_) {
+                if (ImGui::Checkbox("Fullscreen", &cfg_.fullscreen)) {
+                    SDL_SetWindowFullscreen(window_, cfg_.fullscreen);
+                    cfg_.save();
+                }
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Hide mouse cursor in game", &cfg_.hide_cursor)) cfg_.save();
+                ImGui::SetItemTooltip("No mouse cursor while the game plays. It shows again whenever this\n"
+                                      "launcher opens (Esc), and hides again on Resume.");
+
+                // Exclusive fullscreen uses the display's modes, including any custom 57.52 Hz mode.
                 int count = 0;
                 SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(SDL_GetDisplayForWindow(window_), &count);
                 std::string preview = "Desktop (borderless)";

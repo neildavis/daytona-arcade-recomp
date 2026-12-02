@@ -33,7 +33,7 @@ const char *set_label(const std::string &set); // "Deluxe '93", "Revision A (199
 
 class Launcher {
 public:
-    Launcher(Config &cfg, SDL_Window *window);
+    Launcher(Config &cfg, SDL_Window *window, bool kmsdrm);
 
     enum Result { Stay, StartGame, Resume, Reset, Quit, OtherGame }; // OtherGame: start the other set's game
     // Returns true if the event was consumed (binding capture).
@@ -59,6 +59,7 @@ private:
 
     Config &cfg_;
     SDL_Window *window_;
+    const bool kmsdrm_;
     std::vector<rt::RomCheck> checks_;
     bool rom_ok_ = false;
     std::string rom_message_, error_;

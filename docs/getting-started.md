@@ -341,6 +341,24 @@ The graphics option in the launcher is set to one your computer lacks
 on an older one, set **Graphics API** to **Automatic**, or delete the
 settings file below.
 
+**Raspberry Pi OS Lite with a monitor attached**
+
+On a Pi 4 or 5 running 64-bit Raspberry Pi OS, use the local text console
+with full KMS enabled (`dtoverlay=vc4-kms-v3d` in `/boot/firmware/config.txt`).
+Run the rebuilt game as your regular user:
+
+```sh
+SDL_VIDEO_DRIVER=kmsdrm build/daytona
+```
+
+SDL uses Vulkan to present directly to the display at the current resolution.
+You can pass `--rom /path/to/set.zip` to enter the ROM path from the console.
+If `SDL_ClaimWindowForGPUDevice` still reports `Vulkan can't find any displays`,
+try `vkcube --wsi display` from the same console with Daytona closed. This
+tests Vulkan direct display independently of Daytona, if your `vulkan-tools`
+package includes the display backend. To see SDL's device detection and Vulkan
+driver in Daytona's log, add `SDL_LOGGING=verbose` before the launch command.
+
 **`no recompiled code at 00xxxxxx: add it to the seeds`**
 The game reached code this version does not have yet. Run `git pull` and
 setup again; if it still happens, open an issue on GitHub with the address

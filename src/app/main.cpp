@@ -230,6 +230,9 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "daytona: Logitech wheels through the system's driver\n");
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return fail("SDL_Init");
+    const char *video_driver = SDL_GetCurrentVideoDriver();
+    const bool kmsdrm = video_driver && std::strcmp(video_driver, "kmsdrm") == 0;
+    if (video_driver) SDL_Log("Video driver: %s", video_driver);
     if (!SDL_InitSubSystem(SDL_INIT_HAPTIC)) std::fprintf(stderr, "daytona: no force feedback (%s)\n", SDL_GetError());
     Audio audio;
     app::NativeAudio<snd::NativeSoundEngine> native_audio;
@@ -241,10 +244,14 @@ int main(int argc, char **argv) {
     constexpr int W = rt::GameLoop::kWidth, H = rt::GameLoop::kHeight;
     const int kMaxW = W + 2 * rt::GameLoop::wide_margin(app::Config::kMaxAspect);
     int screen_w = W; // this frame's width: W, or wider with widescreen
-    SDL_Window *window = SDL_CreateWindow("Daytona USA", W * 2, H * 2,
-                                          SDL_WINDOW_RESIZABLE | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+    // A generic KMSDRM window takes DRM master for OpenGL before Vulkan can use it.
+    // Direct scanout also needs a window sized to a supported display mode.
+    const SDL_WindowFlags window_flags = kmsdrm
+        ? SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN
+        : SDL_WINDOW_RESIZABLE | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
+    SDL_Window *window = SDL_CreateWindow("Daytona USA", W * 2, H * 2, window_flags);
     if (!window) return fail("SDL_CreateWindow");
-    app::apply_fullscreen_mode(window, cfg.fullscreen_mode);
+    if (!kmsdrm) app::apply_fullscreen_mode(window, cfg.fullscreen_mode);
     SDL_Log("SDL %d; compiled GPU backends: %d", SDL_GetVersion(), SDL_GetNumGPUDrivers());
     for (int i = 0; i < SDL_GetNumGPUDrivers(); ++i)
         SDL_Log("GPU backend: %s", SDL_GetGPUDriver(i));
@@ -309,7 +316,7 @@ int main(int argc, char **argv) {
     SDL_GPUTexture *shown = screen; // the last frame's texture, and its scale
     int shown_scale = 1;
 
-    app::Launcher launcher(cfg, window);
+    app::Launcher launcher(cfg, window, kmsdrm);
     app::ForceFeedback ffb; // the drive board on the steering device
     std::unique_ptr<app::TcpLink> link; // link play (declared first: outlives the game, which holds it)
     std::unique_ptr<rt::GameLoop> game;
@@ -458,7 +465,7 @@ int main(int argc, char **argv) {
 #endif
             devices.handle_event(e);
             if (e.type == SDL_EVENT_QUIT) running = false;
-            else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11) {
+            else if (!kmsdrm && e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11) {
                 cfg.fullscreen = !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN);
                 SDL_SetWindowFullscreen(window, cfg.fullscreen);
                 cfg.save();
@@ -479,7 +486,7 @@ int main(int argc, char **argv) {
         // shown whenever the launcher is open. ImGui sets the cursor on every
         // frame it draws (mobile draws its touch controls in play), so it is
         // told to leave the cursor alone while hidden.
-        if (const bool hide = cfg.hide_cursor && game && !in_launcher; hide != cursor_hidden) {
+        if (const bool hide = !kmsdrm && cfg.hide_cursor && game && !in_launcher; hide != cursor_hidden) {
             hide ? SDL_HideCursor() : SDL_ShowCursor();
             if (hide) ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
             else ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
@@ -663,6 +670,8 @@ int main(int argc, char **argv) {
             || game != nullptr
 #endif
         ) {
+            // SDL's Vulkan KMSDRM window has no hardware cursor.
+            ImGui::GetIO().MouseDrawCursor = kmsdrm && in_launcher;
             ImGui_ImplSDLGPU3_NewFrame();
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
